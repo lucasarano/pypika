@@ -439,6 +439,24 @@ class AggregationTests(unittest.TestCase):
 
         self.assertEqual('SELECT COUNT(*) FROM "abc"', str(q))
 
+    def test__count__table(self):
+        products = T("products")
+        q = Q.from_(products).select(fn.Count(products))
+
+        self.assertEqual('SELECT COUNT("products") FROM "products"', str(q))
+
+    def test__count__aliased_table_uses_alias(self):
+        products = T("products").as_("p")
+        q = Q.from_(products).select(fn.Count(products))
+
+        self.assertEqual('SELECT COUNT("p") FROM "products" "p"', str(q))
+
+    def test__function__aliased_table_with_schema_uses_alias(self):
+        products = T("products", schema="shop").as_("p")
+        q = Q.from_(products).select(fn.Function("row_to_json", products))
+
+        self.assertEqual('SELECT row_to_json("p") FROM "shop"."products" "p"', str(q))
+
     def test__sum(self):
         q = Q.from_("abc").select(fn.Sum(F("foo")))
 

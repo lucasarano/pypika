@@ -1613,15 +1613,23 @@ class Function(Criterion):
         return arg.get_sql(with_alias=False, **kwargs) if hasattr(arg, "get_sql") else str(arg)
 
     def get_function_sql(self, **kwargs: Any) -> str:
+        # avoid circular import at load time
+        from pypika.queries import Table
+
         special_params_sql = self.get_special_params_sql(**kwargs)
 
         return "{name}({args}{special})".format(
             name=self.name,
             args=",".join(
                 (
-                    p.get_sql(with_alias=False, subquery=True, **kwargs)
-                    if hasattr(p, "get_sql")
-                    else self.get_arg_sql(p, **kwargs)
+                    # An aliased table can only be referred to by its alias
+                    format_quotes(p.alias, kwargs.get("quote_char"))
+                    if isinstance(p, Table) and p.alias
+                    else (
+                        p.get_sql(with_alias=False, subquery=True, **kwargs)
+                        if hasattr(p, "get_sql")
+                        else self.get_arg_sql(p, **kwargs)
+                    )
                 )
                 for p in self.args
             ),
