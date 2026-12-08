@@ -694,6 +694,8 @@ class PostgreSQLQueryBuilder(QueryBuilder):
         self._set_kwargs_defaults(kwargs)
 
         querystring = super().get_sql(with_alias, subquery, **kwargs)
+        if not querystring:
+            return querystring
 
         querystring += self._on_conflict_sql(**kwargs)
         querystring += self._on_conflict_action_sql(**kwargs)

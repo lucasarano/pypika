@@ -35,6 +35,16 @@ class UpdateTests(unittest.TestCase):
 
         self.assertEqual("UPDATE \"abc\" SET \"foo\"='bar\\'", str(q))
 
+    def test_update_without_set_is_empty_with_returning(self):
+        q = PostgreSQLQuery.update(self.table_abc).returning(self.table_abc.star)
+
+        self.assertEqual("", str(q))
+
+    def test_insert_without_values_is_empty_with_returning(self):
+        q = PostgreSQLQuery.into(self.table_abc).returning(self.table_abc.star)
+
+        self.assertEqual("", str(q))
+
 
 class JSONObjectTests(unittest.TestCase):
     def test_alias_set_correctly(self):
