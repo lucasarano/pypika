@@ -234,6 +234,9 @@ class MySQLLoadQueryBuilder:
 class MySQLCreateQueryBuilder(CreateQueryBuilder):
     QUOTE_CHAR = "`"
 
+    def __init__(self) -> None:
+        super().__init__(dialect=Dialects.MYSQL)
+
 
 class MySQLDropQueryBuilder(DropQueryBuilder):
     QUOTE_CHAR = "`"
@@ -713,6 +716,10 @@ class RedshiftQuery(Query):
     def _builder(cls, **kwargs: Any) -> RedShiftQueryBuilder:
         return RedShiftQueryBuilder(dialect=Dialects.REDSHIFT, **kwargs)
 
+    @classmethod
+    def create_table(cls, table: str | Table) -> CreateQueryBuilder:
+        return CreateQueryBuilder(dialect=Dialects.REDSHIFT).create_table(table)
+
 
 class RedShiftQueryBuilder(QueryBuilder):
     QUERY_CLS = RedshiftQuery
@@ -799,6 +806,10 @@ class ClickHouseQuery(Query):
         return ClickHouseQueryBuilder(
             dialect=Dialects.CLICKHOUSE, wrap_set_operation_queries=False, as_keyword=True, **kwargs
         )
+
+    @classmethod
+    def create_table(cls, table: str | Table) -> CreateQueryBuilder:
+        return CreateQueryBuilder(dialect=Dialects.CLICKHOUSE).create_table(table)
 
     @classmethod
     def drop_database(self, database: Database | str) -> ClickHouseDropQueryBuilder:

@@ -137,15 +137,15 @@ def format_quotes(value: Any, quote_char: str | None) -> str:
 def escape_backslashes(value: str, dialect: Dialects | None) -> str:
     """
     Doubles backslashes in a string value for dialects that treat a backslash as
-    an escape character in string literals (MySQL and ClickHouse). There a trailing
-    backslash would otherwise escape the closing quote of the literal, producing
-    invalid SQL. Dialects that treat backslashes literally (PostgreSQL, SQLite,
-    MSSQL, ...) are left untouched.
+    an escape character in string literals (MySQL, ClickHouse, Snowflake and
+    Redshift). There a trailing backslash would otherwise escape the closing quote
+    of the literal, producing invalid SQL. Dialects that treat backslashes literally
+    (PostgreSQL, SQLite, MSSQL, ...) are left untouched.
 
     Server-side modes such as MySQL's NO_BACKSLASH_ESCAPES cannot be detected
     client-side; escaping follows the dialects' default mode.
     """
-    if dialect in (Dialects.MYSQL, Dialects.CLICKHOUSE):
+    if dialect in (Dialects.MYSQL, Dialects.CLICKHOUSE, Dialects.SNOWFLAKE, Dialects.REDSHIFT):
         return value.replace("\\", "\\\\")
     return value
 

@@ -12,7 +12,7 @@ from pypika import (
     Table,
     Tables,
 )
-from pypika.dialects import ClickHouseQuery, MySQLQuery
+from pypika.dialects import ClickHouseQuery, MySQLQuery, RedshiftQuery, SnowflakeQuery
 from pypika.terms import ListParameter, ParameterValueWrapper
 
 
@@ -209,9 +209,9 @@ class ParametrizedTestsWithValues(unittest.TestCase):
 
 
 class ParametrizedBackslashTests(unittest.TestCase):
-    # MySQL and ClickHouse escape backslashes in inline SQL string literals, but a
-    # value collected for a bound parameter is not an SQL literal: the bound value
-    # must be the original, unescaped value.
+    # MySQL, ClickHouse, Snowflake and Redshift escape backslashes in inline SQL
+    # string literals, but a value collected for a bound parameter is not an SQL
+    # literal: the bound value must be the original, unescaped value.
 
     def test_mysql_format_parameter_keeps_original_value(self):
         parameter = FormatParameter()
@@ -239,6 +239,20 @@ class ParametrizedBackslashTests(unittest.TestCase):
         q = ClickHouseQuery.update(Table("t")).set("col", "a\\b")
 
         self.assertEqual('ALTER TABLE "t" UPDATE "col"=%s', q.get_sql(parameter=parameter))
+        self.assertEqual(["a\\b"], parameter.get_parameters())
+
+    def test_snowflake_format_parameter_keeps_original_value(self):
+        parameter = FormatParameter()
+        q = SnowflakeQuery.update(Table("t")).set("col", "a\\b")
+
+        self.assertEqual("UPDATE t SET col=%s", q.get_sql(parameter=parameter))
+        self.assertEqual(["a\\b"], parameter.get_parameters())
+
+    def test_redshift_format_parameter_keeps_original_value(self):
+        parameter = FormatParameter()
+        q = RedshiftQuery.update(Table("t")).set("col", "a\\b")
+
+        self.assertEqual('UPDATE "t" SET "col"=%s', q.get_sql(parameter=parameter))
         self.assertEqual(["a\\b"], parameter.get_parameters())
 
     def test_mysql_inline_literal_is_still_escaped(self):

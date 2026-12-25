@@ -517,8 +517,8 @@ class ValueWrapper(Term):
         if isinstance(value, (date, datetime, time)):
             return cls.get_formatted_value(value.isoformat(), **kwargs)
         if isinstance(value, str):
-            # MySQL and ClickHouse treat a backslash as an escape character in
-            # string literals by default, so it must be doubled for the value to
+            # Some dialects, such as MySQL, treat a backslash as an escape character
+            # in string literals by default, so it must be doubled for the value to
             # round-trip; otherwise a trailing backslash would escape the closing
             # quote. Other dialects treat it literally, so it is left untouched.
             # When the value is being collected for a bound parameter it is NOT

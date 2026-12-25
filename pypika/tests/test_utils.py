@@ -15,6 +15,12 @@ class EscapeBackslashesTests(unittest.TestCase):
     def test_backslashes_doubled_for_clickhouse(self):
         self.assertEqual("a\\\\b", escape_backslashes("a\\b", Dialects.CLICKHOUSE))
 
+    def test_backslashes_doubled_for_snowflake(self):
+        self.assertEqual("a\\\\b", escape_backslashes("a\\b", Dialects.SNOWFLAKE))
+
+    def test_backslashes_doubled_for_redshift(self):
+        self.assertEqual("a\\\\b", escape_backslashes("a\\b", Dialects.REDSHIFT))
+
     def test_trailing_backslash_doubled_for_mysql(self):
         self.assertEqual("bar\\\\", escape_backslashes("bar\\", Dialects.MYSQL))
 
@@ -25,7 +31,7 @@ class EscapeBackslashesTests(unittest.TestCase):
         self.assertEqual("it\\\\'s", escape_backslashes("it\\'s", Dialects.MYSQL))
 
     def test_literal_backslash_for_other_dialects(self):
-        for dialect in (Dialects.POSTGRESQL, Dialects.SQLLITE, Dialects.MSSQL, Dialects.ORACLE, Dialects.SNOWFLAKE):
+        for dialect in (Dialects.POSTGRESQL, Dialects.SQLLITE, Dialects.MSSQL, Dialects.ORACLE):
             self.assertEqual("a\\b", escape_backslashes("a\\b", dialect), dialect)
 
     def test_literal_backslash_without_dialect(self):

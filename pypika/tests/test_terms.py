@@ -1,7 +1,15 @@
 from unittest import TestCase
 
-from pypika import JSON, Field, Query, Table
-from pypika.dialects import ClickHouseQuery, MSSQLQuery, MySQLQuery, PostgreSQLQuery, SQLLiteQuery
+from pypika import JSON, Column, Field, Query, Table
+from pypika.dialects import (
+    ClickHouseQuery,
+    MSSQLQuery,
+    MySQLQuery,
+    PostgreSQLQuery,
+    RedshiftQuery,
+    SnowflakeQuery,
+    SQLLiteQuery,
+)
 from pypika.terms import AtTimezone
 
 
@@ -116,16 +124,18 @@ class IdentifierEscapingTests(TestCase):
             SQLLiteQuery: 'SELECT "f\\g" FROM "a\\b"',
             MSSQLQuery: 'SELECT "f\\g" FROM "a\\b"',
             ClickHouseQuery: 'SELECT "f\\g" FROM "a\\b"',
+            RedshiftQuery: 'SELECT "f\\g" FROM "a\\b"',
+            SnowflakeQuery: 'SELECT f\\g FROM a\\b',
         }
         for query_cls, expected_sql in expected.items():
             self.assertEqual(expected_sql, str(query_cls.from_(table).select(field)), query_cls.__name__)
 
 
 class ValueBackslashEscapingTests(TestCase):
-    # MySQL and ClickHouse treat a backslash as an escape character in string
-    # literals by default, so values are escaped to round-trip; other dialects
-    # keep master's literal rendering. NO_BACKSLASH_ESCAPES server modes cannot
-    # be detected client-side, so escaping follows the default mode.
+    # MySQL, ClickHouse, Snowflake and Redshift treat a backslash as an escape
+    # character in string literals by default, so values are escaped to round-trip;
+    # other dialects keep a literal backslash. NO_BACKSLASH_ESCAPES server modes
+    # cannot be detected client-side, so escaping follows the default mode.
 
     def assert_value_rendering(self, value, expected_by_dialect):
         table = Table("t")
@@ -139,6 +149,8 @@ class ValueBackslashEscapingTests(TestCase):
             {
                 MySQLQuery: "UPDATE `t` SET `foo`='bar\\\\'",
                 ClickHouseQuery: 'ALTER TABLE "t" UPDATE "foo"=\'bar\\\\\'',
+                SnowflakeQuery: "UPDATE t SET foo='bar\\\\'",
+                RedshiftQuery: "UPDATE \"t\" SET \"foo\"='bar\\\\'",
                 Query: "UPDATE \"t\" SET \"foo\"='bar\\'",
                 PostgreSQLQuery: "UPDATE \"t\" SET \"foo\"='bar\\'",
                 SQLLiteQuery: "UPDATE \"t\" SET \"foo\"='bar\\'",
@@ -152,12 +164,58 @@ class ValueBackslashEscapingTests(TestCase):
             {
                 MySQLQuery: "UPDATE `t` SET `foo`='it\\\\''s'",
                 ClickHouseQuery: "ALTER TABLE \"t\" UPDATE \"foo\"='it\\\\''s'",
+                SnowflakeQuery: "UPDATE t SET foo='it\\\\''s'",
+                RedshiftQuery: "UPDATE \"t\" SET \"foo\"='it\\\\''s'",
                 Query: "UPDATE \"t\" SET \"foo\"='it\\''s'",
                 PostgreSQLQuery: "UPDATE \"t\" SET \"foo\"='it\\''s'",
                 SQLLiteQuery: "UPDATE \"t\" SET \"foo\"='it\\''s'",
                 MSSQLQuery: "UPDATE \"t\" SET \"foo\"='it\\''s'",
             },
         )
+
+    def test_like_and_regex_patterns(self):
+        # A pattern is a string literal too: the database reads the literal first and
+        # then matches with the same pattern that was passed in Python
+        table = Table("t")
+        cases = [
+            (RedshiftQuery, table.foo.like(r"50\%"), r"""SELECT "foo" FROM "t" WHERE "foo" LIKE '50\\%'"""),
+            (PostgreSQLQuery, table.foo.like(r"50\%"), r"""SELECT "foo" FROM "t" WHERE "foo" LIKE '50\%'"""),
+            (SnowflakeQuery, table.foo.regexp(r"\d+"), r"SELECT foo FROM t WHERE foo REGEXP '\\d+'"),
+        ]
+        for query_cls, criterion, expected_sql in cases:
+            query = query_cls.from_(table).select(table.foo).where(criterion)
+            self.assertEqual(expected_sql, str(query), query_cls.__name__)
+
+    def test_subquery_follows_the_outer_query(self):
+        subquery = Query.from_("u").select("id").where(Field("path") == "C:\\")
+        query = SnowflakeQuery.from_("t").select("*").where(Field("id").isin(subquery))
+
+        self.assertEqual(r"SELECT * FROM t WHERE id IN (SELECT id FROM u WHERE path='C:\\')", str(query))
+
+    def test_create_table(self):
+        column = Column("path", "VARCHAR(9)", default="C:\\")
+        expected = {
+            MySQLQuery: (
+                r"CREATE TABLE `n` AS (SELECT `id` FROM `t` WHERE `path`='C:\\')",
+                r"CREATE TABLE `n` (`path` VARCHAR(9) DEFAULT 'C:\\')",
+            ),
+            ClickHouseQuery: (
+                r"""CREATE TABLE "n" AS (SELECT "id" FROM "t" WHERE "path"='C:\\')""",
+                r"""CREATE TABLE "n" ("path" VARCHAR(9) DEFAULT 'C:\\')""",
+            ),
+            SnowflakeQuery: (
+                r"CREATE TABLE n AS (SELECT id FROM t WHERE path='C:\\')",
+                r"CREATE TABLE n (path VARCHAR(9) DEFAULT 'C:\\')",
+            ),
+            RedshiftQuery: (
+                r"""CREATE TABLE "n" AS (SELECT "id" FROM "t" WHERE "path"='C:\\')""",
+                r"""CREATE TABLE "n" ("path" VARCHAR(9) DEFAULT 'C:\\')""",
+            ),
+        }
+        for query_cls, (as_select_sql, columns_sql) in expected.items():
+            select = query_cls.from_("t").select("id").where(Field("path") == "C:\\")
+            self.assertEqual(as_select_sql, str(query_cls.create_table("n").as_select(select)), query_cls.__name__)
+            self.assertEqual(columns_sql, str(query_cls.create_table("n").columns(column)), query_cls.__name__)
 
 
 class JSONStringEscapingTests(TestCase):
@@ -201,6 +259,6 @@ class JSONStringEscapingTests(TestCase):
         for query_cls in (Query, PostgreSQLQuery, SQLLiteQuery, MSSQLQuery):
             with self.subTest(dialect=query_cls.__name__):
                 self.assertEqual(r"""SELECT '"a\"b\\c\n"'""", str(query_cls.select(JSON(value))))
-        for query_cls in (MySQLQuery, ClickHouseQuery):
+        for query_cls in (MySQLQuery, ClickHouseQuery, SnowflakeQuery, RedshiftQuery):
             with self.subTest(dialect=query_cls.__name__):
                 self.assertEqual(r"""SELECT '"a\\"b\\\\c\\n"'""", str(query_cls.select(JSON(value))))
