@@ -826,6 +826,48 @@ class ComplexCriterionTests(unittest.TestCase):
         self.assertEqual('"foo"=1 XOR "bar"=2', str(c1))
         self.assertEqual('"cx0"."foo"=1 XOR "cx1"."bar"=2', str(c2))
 
+    def test_alias_in_select(self):
+        table = Table("abc")
+        for operator_ in (operator.and_, operator.or_, operator.xor):
+            with self.subTest(operator=operator_.__name__):
+                criterion = operator_(table.foo == 1, table.bar == 2).as_("flag")
+                query = Query.from_(table).select(criterion)
+                comparator = {"and_": "AND", "or_": "OR", "xor": "XOR"}[operator_.__name__]
+
+                self.assertEqual('SELECT "foo"=1 {} "bar"=2 "flag" FROM "abc"'.format(comparator), str(query))
+
+    def test_alias_in_select_with_nested_criterion(self):
+        table = Table("abc")
+        criterion = (((table.foo == 1) & (table.bar == 2)) | (table.baz == 3)).as_("flag")
+
+        self.assertEqual(
+            'SELECT ("foo"=1 AND "bar"=2) OR "baz"=3 "flag" FROM "abc"', str(Query.from_(table).select(criterion))
+        )
+
+    def test_alias_on_negated_criterion(self):
+        table = Table("abc")
+        criterion = ((table.foo == 1) & (table.bar == 2)).as_("flag")
+
+        with self.subTest("alias inside is kept"):
+            self.assertEqual(
+                'SELECT NOT ("foo"=1 AND "bar"=2) "flag" FROM "abc"', str(Query.from_(table).select(~criterion))
+            )
+
+        with self.subTest("alias on NOT replaces the one inside"):
+            self.assertEqual(
+                'SELECT NOT ("foo"=1 AND "bar"=2) "other" FROM "abc"',
+                str(Query.from_(table).select((~criterion).as_("other"))),
+            )
+
+    def test_alias_is_not_rendered_in_where(self):
+        table = Table("abc")
+        criterion = ((table.foo == 1) & (table.bar == 2)).as_("flag")
+
+        self.assertEqual(
+            'SELECT "foo" FROM "abc" WHERE "foo"=1 AND "bar"=2',
+            str(Query.from_(table).select(table.foo).where(criterion)),
+        )
+
     def test_function_and(self):
         c1 = fn.IsNull(Field("foo")) & (Field("bar") == 2)
 

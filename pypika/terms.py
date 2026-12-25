@@ -1278,7 +1278,7 @@ class NotNullCriterion(NullCriterion):
 
 
 class ComplexCriterion(BasicCriterion):
-    def get_sql(self, subcriterion: bool = False, **kwargs: Any) -> str:
+    def get_sql(self, subcriterion: bool = False, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "{left} {comparator} {right}".format(
             comparator=self.comparator.value,
             left=self.left.get_sql(subcriterion=self.needs_brackets(self.left), **kwargs),
@@ -1286,8 +1286,10 @@ class ComplexCriterion(BasicCriterion):
         )
 
         if subcriterion:
-            return "({criterion})".format(criterion=sql)
+            sql = "({criterion})".format(criterion=sql)
 
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
         return sql
 
     def needs_brackets(self, term: Term) -> bool:
@@ -1498,9 +1500,11 @@ class Not(Criterion):
         yield self
         yield from self.term.nodes_()
 
-    def get_sql(self, **kwargs: Any) -> str:
+    def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
         kwargs["subcriterion"] = True
-        sql = "NOT {term}".format(term=self.term.get_sql(**kwargs))
+        # An alias on NOT replaces the one on the term inside.
+        with_alias = with_alias and self.alias is None
+        sql = "NOT {term}".format(term=self.term.get_sql(with_alias=with_alias, **kwargs))
         return format_alias_sql(sql, self.alias, **kwargs)
 
     @ignore_copy
