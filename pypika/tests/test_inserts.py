@@ -1,10 +1,13 @@
+import sqlite3
 import unittest
 
 from pypika import (
     AliasedQuery,
     Case,
+    FormatParameter,
     MySQLQuery,
     PostgreSQLQuery,
+    QmarkParameter,
     Query,
     Table,
     Tables,
@@ -232,6 +235,58 @@ class PostgresInsertIntoOnConflictTests(unittest.TestCase):
             "INSERT INTO \"abc\" VALUES (1,'m') ON CONFLICT (\"id\") DO UPDATE SET \"name\"='m'",
             str(query),
         )
+
+    def test_insert_on_conflict_do_update_with_list(self):
+        query = (
+            PostgreSQLQuery.into(self.table_abc)
+            .insert(1, ["a"])
+            .on_conflict("id")
+            .do_update("tags", [1, "it's", True, None])
+            .do_update("labels", [])
+        )
+
+        self.assertEqual(
+            "INSERT INTO \"abc\" VALUES (1,ARRAY['a']) ON CONFLICT (\"id\") "
+            "DO UPDATE SET \"tags\"=ARRAY[1,'it''s',true,null],\"labels\"='{}'",
+            str(query),
+        )
+
+    def test_insert_on_conflict_do_update_with_bound_list(self):
+        query = PostgreSQLQuery.into(self.table_abc).insert(1, ["a"]).on_conflict("id").do_update("tags", ["b", "it's"])
+
+        parameter = QmarkParameter()
+        self.assertEqual(
+            'INSERT INTO "abc" VALUES (?,ARRAY[?]) ON CONFLICT ("id") DO UPDATE SET "tags"=ARRAY[?,?]',
+            query.get_sql(parameter=parameter),
+        )
+        self.assertEqual([1, "a", "b", "it's"], parameter.get_parameters())
+
+    def test_insert_on_conflict_do_update_with_expressions_and_bound_values(self):
+        query = (
+            PostgreSQLQuery.into(self.table_abc)
+            .insert(1, "new", 2)
+            .on_conflict("id")
+            .do_update("name", fn.Upper(self.table_abc.name))
+            .do_update("hits", self.table_abc.hits + 5)
+            .where(self.table_abc.name != "it's")
+        )
+
+        parameter = QmarkParameter()
+        sql = query.get_sql(parameter=parameter)
+        self.assertEqual(
+            'INSERT INTO "abc" VALUES (?,?,?) ON CONFLICT ("id") '
+            'DO UPDATE SET "name"=UPPER("abc"."name"),"hits"="abc"."hits"+? WHERE "abc"."name"<>?',
+            sql,
+        )
+        self.assertEqual([1, "new", 2, 5, "it's"], parameter.get_parameters())
+
+        # SQLite has the same ON CONFLICT syntax, so the query can be run here
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        connection.execute("CREATE TABLE abc (id INTEGER PRIMARY KEY, name TEXT, hits INTEGER)")
+        connection.execute("INSERT INTO abc VALUES (1, 'old', 10)")
+        connection.execute(sql, parameter.get_parameters())
+        self.assertEqual([(1, "OLD", 15)], connection.execute("SELECT * FROM abc").fetchall())
 
     def test_insert_on_conflict_do_update_multiple_fields_str(self):
         query = PostgreSQLQuery.into(self.table_abc).insert(1, "m").on_conflict("id", "sub_id").do_update("name", "m")
@@ -667,6 +722,33 @@ class InsertIntoOnDuplicateTests(unittest.TestCase):
             "INSERT INTO `abc` VALUES (1,'a') ON DUPLICATE KEY UPDATE `bar`=CONCAT(VALUES(`bar`),'update')",
             str(query),
         )
+
+    def test_insert_on_duplicate_update_with_expressions_and_bound_values(self):
+        query = (
+            MySQLQuery.into(self.table_abc)
+            .insert(1, "a", 2)
+            .on_duplicate_key_update(self.table_abc.foo, Values(self.table_abc.foo))
+            .on_duplicate_key_update(self.table_abc.bar, self.table_abc.bar + 5)
+            .on_duplicate_key_update(self.table_abc.baz, "it's")
+        )
+
+        parameter = FormatParameter()
+        self.assertEqual(
+            "INSERT INTO `abc` VALUES (%s,%s,%s) "
+            "ON DUPLICATE KEY UPDATE `foo`=VALUES(`foo`),`bar`=`bar`+%s,`baz`=%s",
+            query.get_sql(parameter=parameter),
+        )
+        self.assertEqual([1, "a", 2, 5, "it's"], parameter.get_parameters())
+
+    def test_insert_on_duplicate_update_with_none_and_bound_values(self):
+        query = MySQLQuery.into(self.table_abc).insert(1, "a").on_duplicate_key_update(self.table_abc.bar, None)
+
+        parameter = FormatParameter()
+        self.assertEqual(
+            "INSERT INTO `abc` VALUES (%s,%s) ON DUPLICATE KEY UPDATE `bar`=null",
+            query.get_sql(parameter=parameter),
+        )
+        self.assertEqual([1, "a"], parameter.get_parameters())
 
     def test_insert_multiple_columns_on_duplicate_update_multiple(self):
         query = (

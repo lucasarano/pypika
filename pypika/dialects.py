@@ -128,7 +128,7 @@ class MySQLQueryBuilder(QueryBuilder):
             raise QueryException("Can not have two conflict handlers")
 
         field = Field(field) if not isinstance(field, Field) else field
-        self._duplicate_updates.append((field, ValueWrapper(value)))
+        self._duplicate_updates.append((field, self.wrap_constant(value)))
 
     @builder
     def on_duplicate_key_ignore(self) -> None:
@@ -514,7 +514,7 @@ class PostgreSQLQueryBuilder(QueryBuilder):
             raise QueryException("Unsupported update_field")
 
         if update_value is not None:
-            self._on_conflict_do_updates.append((field, ValueWrapper(update_value)))
+            self._on_conflict_do_updates.append((field, self.wrap_constant(update_value)))
         else:
             self._on_conflict_do_updates.append((field, None))
 
