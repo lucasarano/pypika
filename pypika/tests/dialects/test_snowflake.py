@@ -25,9 +25,15 @@ class QuoteTests(unittest.TestCase):
         q = SnowflakeQuery.from_(foo).join(bar).on(foo.fk == bar.id).select(foo.a, bar.b)
 
         self.assertEqual(
-            "SELECT foo.a,bar.b " 'FROM abc "foo" ' 'JOIN efg "bar" ' "ON foo.fk=bar.id",
+            "SELECT foo.a,bar.b " "FROM abc foo " "JOIN efg bar " "ON foo.fk=bar.id",
             q.get_sql(with_namespace=True),
         )
+
+    def test_dont_use_double_quotes_on_table_alias(self):
+        t = self.table_abc.as_("t")
+        q = SnowflakeQuery.from_(t).select(t.a)
+
+        self.assertEqual("SELECT t.a FROM abc t", q.get_sql(with_namespace=True))
 
     def test_use_double_quotes_on_alias_but_not_on_terms_2(self):
         idx = self.table_abc.index.as_("idx")

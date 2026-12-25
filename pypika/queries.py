@@ -178,7 +178,8 @@ class Table(Selectable):
                 table=table_sql, criterion=self._for_portion.get_sql(**kwargs)
             )
 
-        return format_alias_sql(table_sql, self.alias, **kwargs)
+        # Fields refer to the table by its alias using quote_char, so the alias must be quoted the same way here.
+        return format_alias_sql(table_sql, self.alias, **{**kwargs, "alias_quote_char": None})
 
     @builder
     def for_(self, temporal_criterion: Criterion) -> None:
