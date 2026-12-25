@@ -672,16 +672,13 @@ class _SetOperation(Selectable, Term):
         # This initializes the quote char based on the base query, which could be a dialect specific query class
         # This might be overridden if quote_char is set explicitly in kwargs
         kwargs.setdefault("quote_char", self.base_query.QUOTE_CHAR)
+        is_sqlite = (kwargs["dialect"] or self.base_query.dialect) is Dialects.SQLLITE
 
-        base_querystring = self.base_query.get_sql(subquery=self.base_query.wrap_set_operation_queries, **kwargs)
+        base_querystring = self._operand_sql(self.base_query, is_sqlite, **kwargs)
 
         querystring = base_querystring
         for set_operation, set_operation_query in self._set_operation:
-            # A nested set operation is always parenthesised so that it keeps its grouping
-            set_operation_querystring = set_operation_query.get_sql(
-                subquery=isinstance(set_operation_query, _SetOperation) or self.base_query.wrap_set_operation_queries,
-                **kwargs,
-            )
+            set_operation_querystring = self._operand_sql(set_operation_query, is_sqlite, **kwargs)
 
             set_operation_selects = (
                 set_operation_query.base_query._selects
@@ -701,10 +698,12 @@ class _SetOperation(Selectable, Term):
             )
 
         if self._orderbys:
-            querystring += self._orderby_sql(**kwargs)
+            querystring += self._orderby_sql(is_sqlite and self.base_query.wrap_set_operation_queries, **kwargs)
 
         if self._limit is not None:
             querystring += self._limit_sql()
+        elif self._offset and is_sqlite:
+            querystring += " LIMIT -1"
 
         if self._offset:
             querystring += self._offset_sql()
@@ -717,7 +716,44 @@ class _SetOperation(Selectable, Term):
 
         return querystring
 
-    def _orderby_sql(self, quote_char: str | None = None, **kwargs: Any) -> str:
+    def _operand_sql(self, query: QueryBuilder | _SetOperation, is_sqlite: bool, **kwargs: Any) -> str:
+        # A nested set operation is always wrapped so that it keeps its grouping
+        is_nested = isinstance(query, _SetOperation)
+        wrap = is_nested or self.base_query.wrap_set_operation_queries
+
+        if not is_sqlite:
+            return query.get_sql(subquery=wrap, **kwargs)
+
+        # SQLite does not allow parentheses around an operand. Most operands mean the same without them, but these
+        # clauses would apply to the whole statement or be a syntax error, so such an operand becomes a subquery.
+        querystring = query.get_sql(**kwargs)
+        if wrap and (is_nested or query._with or query._orderbys or query._limit is not None or query._offset):
+            return f"SELECT * FROM ({querystring})"
+
+        return querystring
+
+    def _selected_position(self, field: Term) -> str | None:
+        """
+        The position of a field that the first operand selects. SQLite looks for a name in ORDER BY in every operand, where
+        it can find another column of the result. A position always means the same column.
+        """
+        if not isinstance(field, Field):
+            return None
+
+        matches = []
+        for select in self.base_query._selects:
+            if isinstance(select, (Star, _StarWithExclusions)):
+                break  # A wildcard has an unknown number of columns
+            is_field = isinstance(select, Field)
+            name = select.alias or (select.name if is_field else None)
+            is_same_column = is_field and select.get_sql(with_namespace=True) == field.get_sql(with_namespace=True)
+            matches.append((name == field.name, is_same_column))
+
+        # The name in the result counts first, as in other databases. The table decides between equal names.
+        best = max(matches, default=(False, False))
+        return str(matches.index(best) + 1) if any(best) else None
+
+    def _orderby_sql(self, by_position: bool, quote_char: str | None = None, **kwargs: Any) -> str:
         """
         Produces the ORDER BY part of the query.  This is a list of fields and possibly their directionality, ASC or
         DESC. The clauses are stored in the query under self._orderbys as a list of tuples containing the field and
@@ -729,10 +765,11 @@ class _SetOperation(Selectable, Term):
         clauses = []
         selected_aliases = {s.alias for s in self.base_query._selects}
         for field, directionality in self._orderbys:
+            position = self._selected_position(field) if by_position else None
             term = (
                 format_quotes(field.alias, quote_char)
                 if field.alias and field.alias in selected_aliases
-                else field.get_sql(quote_char=quote_char, **kwargs)
+                else position or field.get_sql(quote_char=quote_char, **kwargs)
             )
 
             clauses.append(
