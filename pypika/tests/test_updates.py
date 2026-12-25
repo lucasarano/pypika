@@ -1,6 +1,15 @@
 import unittest
 
-from pypika import SYSTEM_TIME, AliasedQuery, MySQLQuery, PostgreSQLQuery, Query, SQLLiteQuery, Table
+from pypika import (
+    SYSTEM_TIME,
+    AliasedQuery,
+    MySQLQuery,
+    PostgreSQLQuery,
+    Query,
+    RedshiftQuery,
+    SQLLiteQuery,
+    Table,
+)
 from pypika.terms import Star
 
 __author__ = "Timothy Heys"
@@ -138,6 +147,41 @@ class UpdateTests(unittest.TestCase):
                 str(q),
             )
 
+    def test_update_aliased_table_does_not_qualify_assignment_target(self):
+        abc = Table("abc").as_("a")
+
+        for query_cls in (Query, PostgreSQLQuery, RedshiftQuery):
+            with self.subTest(query_cls=query_cls.__name__):
+                q = query_cls.update(abc).set(abc.foo, abc.foo + 1).where(abc.id == 1)
+
+                self.assertEqual('UPDATE "abc" "a" SET "foo"="a"."foo"+1 WHERE "a"."id"=1', str(q))
+
+    def test_update_aliased_table_keeps_the_name_of_another_table(self):
+        target, other = Table("abc").as_("t"), Table("abc").as_("o")
+        q = Query.update(target).from_(other).set(other.lname, "x").where(target.id == other.id)
+
+        self.assertEqual('UPDATE "abc" "t" SET "o"."lname"=\'x\' FROM "abc" "o" WHERE "t"."id"="o"."id"', str(q))
+
+    def test_update_aliased_table_from(self):
+        abc = Table("abc").as_("a")
+        from_table = Table("from_table").as_("f")
+
+        for query_cls in (Query, PostgreSQLQuery, RedshiftQuery):
+            with self.subTest(query_cls=query_cls.__name__):
+                q = query_cls.update(abc).from_(from_table).set(abc.foo, from_table.foo).where(abc.id == from_table.id)
+
+                self.assertEqual(
+                    'UPDATE "abc" "a" SET "foo"="f"."foo" FROM "from_table" "f" WHERE "a"."id"="f"."id"', str(q)
+                )
+
+    def test_update_aliased_table_with_join_qualifies_assignment_targets(self):
+        abc = Table("abc").as_("a")
+        def_ = Table("def").as_("d")
+
+        q = Query.update(abc).join(def_).on(def_.abc_id == abc.id).set(abc.foo, 1).set(def_.foo, 2)
+
+        self.assertEqual('UPDATE "abc" "a" JOIN "def" "d" ON "d"."abc_id"="a"."id" SET "a"."foo"=1,"d"."foo"=2', str(q))
+
 
 class PostgresUpdateTests(unittest.TestCase):
     table_abc = Table("abc")
@@ -175,6 +219,13 @@ class PostgresUpdateTests(unittest.TestCase):
 
         self.assertEqual('UPDATE "abc" SET "foo"=\'bar\' WHERE "foo"=0 RETURNING *', str(q))
 
+    def test_update_aliased_table_returning(self):
+        abc = Table("abc").as_("a")
+
+        q = PostgreSQLQuery.update(abc).set(abc.foo, "bar").where(abc.foo == 0).returning(abc.id)
+
+        self.assertEqual('UPDATE "abc" "a" SET "foo"=\'bar\' WHERE "a"."foo"=0 RETURNING "a"."id"', str(q))
+
 
 class SQLLiteUpdateTests(unittest.TestCase):
     table_abc = Table("abc")
@@ -183,3 +234,13 @@ class SQLLiteUpdateTests(unittest.TestCase):
         q = SQLLiteQuery.update(self.table_abc).set(self.table_abc.foo, True)
 
         self.assertEqual('UPDATE "abc" SET "foo"=1', str(q))
+
+    def test_update_aliased_table_from(self):
+        abc = Table("abc").as_("a")
+        from_table = Table("from_table").as_("f")
+
+        q = SQLLiteQuery.update(abc).from_(from_table).set(abc.foo, from_table.foo).where(abc.id == from_table.id)
+
+        self.assertEqual(
+            'UPDATE "abc" AS "a" SET "foo"="f"."foo" FROM "from_table" "f" WHERE "a"."id"="f"."id"', str(q)
+        )

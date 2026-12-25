@@ -52,6 +52,42 @@ class PaginationTests(unittest.TestCase):
         self.assertEqual('SELECT "id" FROM "abc" LIMIT 1 OFFSET 2', str(query.limit(1)))
 
 
+class AliasedTableTests(unittest.TestCase):
+    def test_update_and_delete_execute_in_sqlite(self):
+        table = Table("abc").as_("a")
+        schema_table = Table("abc", schema="main").as_("a")
+        cases = [
+            (
+                SQLLiteQuery.update(table).set(table.foo, table.foo + 1).where(table.id == 1),
+                'UPDATE "abc" AS "a" SET "foo"="a"."foo"+1 WHERE "a"."id"=1',
+                [(1, 11), (2, 20)],
+            ),
+            (
+                SQLLiteQuery.from_(table).where(table.id == 1).delete(),
+                'DELETE FROM "abc" AS "a" WHERE "a"."id"=1',
+                [(2, 20)],
+            ),
+            (
+                SQLLiteQuery.from_(schema_table).where(schema_table.id == 1).delete(),
+                'DELETE FROM "main"."abc" AS "a" WHERE "a"."id"=1',
+                [(2, 20)],
+            ),
+        ]
+        for query, expected_sql, expected_rows in cases:
+            with self.subTest(sql=expected_sql), sqlite3.connect(":memory:") as connection:
+                connection.execute("CREATE TABLE abc (id INTEGER, foo INTEGER)")
+                connection.executemany("INSERT INTO abc VALUES (?,?)", [(1, 10), (2, 20)])
+
+                self.assertEqual(expected_sql, str(query))
+                connection.execute(str(query))
+                self.assertEqual(expected_rows, connection.execute("SELECT * FROM abc").fetchall())
+
+    def test_select_does_not_add_as_before_table_alias(self):
+        table = Table("abc").as_("a")
+
+        self.assertEqual('SELECT "a"."id" FROM "abc" "a"', str(SQLLiteQuery.from_(table).select(table.id)))
+
+
 class ReplaceTests(unittest.TestCase):
     def test_normal_replace(self):
         query = SQLLiteQuery.into("abc").replace("v1", "v2", "v3")

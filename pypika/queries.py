@@ -1620,12 +1620,16 @@ class QueryBuilder(Selectable, Term):
     def _set_sql(self, **kwargs: Any) -> str:
         # MySQL permits assigning to columns on any table in a joined UPDATE.
         qualify_target = self.dialect is Dialects.MYSQL and bool(self._joins)
+        updates = self._updates
+        if not self._joins and self.dialect in (None, Dialects.POSTGRESQL, Dialects.REDSHIFT, Dialects.SQLLITE):
+            # These reject a qualified target, but a field of an aliased table always renders with the alias.
+            updates = [(field.replace_table(self._update_table, None), value) for field, value in updates]
         return " SET {set}".format(
             set=",".join(
                 "{field}={value}".format(
                     field=field.get_sql(**dict(kwargs, with_namespace=qualify_target)), value=value.get_sql(**kwargs)
                 )
-                for field, value in self._updates
+                for field, value in updates
             )
         )
 

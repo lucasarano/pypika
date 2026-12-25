@@ -993,6 +993,15 @@ class SQLLiteQueryBuilder(QueryBuilder):
         self._replace = True
         self._insert_or_replace = True
 
+    def _update_sql(self, **kwargs: Any) -> str:
+        # SQLite requires AS before the alias of the table to update or delete from, but not in a SELECT.
+        return super()._update_sql(**dict(kwargs, as_keyword=True))
+
+    def _from_sql(self, **kwargs: Any) -> str:
+        if self._delete_from:
+            kwargs["as_keyword"] = True
+        return super()._from_sql(**kwargs)
+
     def _apply_pagination(self, querystring: str, **kwargs) -> str:
         if self._limit is None and self._offset:
             querystring += " LIMIT -1"
