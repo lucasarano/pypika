@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from pypika import Query, Table, analytics as an, functions as fn
+from pypika import Case, Query, Table, analytics as an, functions as fn
 
 
 class FunctionBuilderIsolationTests(unittest.TestCase):
@@ -41,3 +41,11 @@ class FunctionBuilderIsolationTests(unittest.TestCase):
         self.assertEqual(self.values(base), [(30,), (30,)])
         self.assertEqual(self.values(first), [(10,), (30,)])
         self.assertEqual(self.values(second), [(30,), (30,)])
+
+    def test_when_branches_leave_the_original_and_sibling_unchanged(self):
+        base = Case().when(self.table.kind == "x", "first")
+        first = base.when(self.table.kind == "y", "second")
+        second = base.when(self.table.flag == 1, "third")
+        self.assertEqual(self.values(base), [("first",), (None,)])
+        self.assertEqual(self.values(first), [("first",), ("second",)])
+        self.assertEqual(self.values(second), [("first",), ("third",)])
