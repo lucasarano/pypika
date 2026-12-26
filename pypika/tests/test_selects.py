@@ -1399,12 +1399,32 @@ class SubqueryTests(unittest.TestCase):
             str(test_query),
         )
 
+    def test_with_quotes_mixed_case_alias(self):
+        sub_query = Query.from_(self.table_efg).select("fizz")
+        cte = AliasedQuery("myCte")
+        test_query = Query.with_(sub_query, "myCte").from_(cte).select(cte.fizz)
+
+        self.assertEqual(
+            'WITH "myCte" AS (SELECT "fizz" FROM "efg") SELECT "myCte"."fizz" FROM "myCte"',
+            str(test_query),
+        )
+
+    def test_with_quotes_alias_with_custom_quote_char(self):
+        sub_query = MySQLQuery.from_(self.table_efg).select("fizz")
+        cte = AliasedQuery("myCte")
+        test_query = MySQLQuery.with_(sub_query, "myCte").from_(cte).select(cte.fizz)
+
+        self.assertEqual(
+            "WITH `myCte` AS (SELECT `fizz` FROM `efg`) SELECT `myCte`.`fizz` FROM `myCte`",
+            str(test_query),
+        )
+
     def test_with(self):
         sub_query = Query.from_(self.table_efg).select("fizz")
         test_query = Query.with_(sub_query, "an_alias").from_(AliasedQuery("an_alias")).select("*")
 
         self.assertEqual(
-            'WITH an_alias AS (SELECT "fizz" FROM "efg") SELECT * FROM an_alias',
+            'WITH "an_alias" AS (SELECT "fizz" FROM "efg") SELECT * FROM "an_alias"',
             str(test_query),
         )
 
@@ -1418,8 +1438,8 @@ class SubqueryTests(unittest.TestCase):
             .select("*")
         )
         self.assertEqual(
-            'WITH an_alias AS (SELECT "fizz" FROM "efg") '
-            'SELECT * FROM "abc" JOIN an_alias ON "an_alias"."fizz"="abc"."buzz"',
+            'WITH "an_alias" AS (SELECT "fizz" FROM "efg") '
+            'SELECT * FROM "abc" JOIN "an_alias" ON "an_alias"."fizz"="abc"."buzz"',
             str(test_query),
         )
 
@@ -1427,7 +1447,7 @@ class SubqueryTests(unittest.TestCase):
         sub_query = PostgreSQLQuery.into(self.table_abc).insert(1).returning('*')
         test_query = Query.with_(sub_query, "an_alias").from_(AliasedQuery("an_alias")).select("*")
         self.assertEqual(
-            'WITH an_alias AS (INSERT INTO "abc" VALUES (1) RETURNING *) SELECT * FROM an_alias', str(test_query)
+            'WITH "an_alias" AS (INSERT INTO "abc" VALUES (1) RETURNING *) SELECT * FROM "an_alias"', str(test_query)
         )
 
 

@@ -1014,7 +1014,7 @@ You can use as much as `.with_()` as you want.
 
 .. code-block:: sql
 
-    WITH an_alias AS (SELECT * FROM "customers") SELECT * FROM an_alias
+    WITH "an_alias" AS (SELECT * FROM "customers") SELECT * FROM "an_alias"
 
 
 With SQLite, put the CTE on the first query and set

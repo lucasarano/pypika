@@ -60,7 +60,7 @@ class DeleteTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            'WITH test AS (SELECT "id" FROM "abc") DELETE FROM "abc" WHERE "id" IN (SELECT "test"."id" FROM test)',
+            'WITH "test" AS (SELECT "id" FROM "abc") DELETE FROM "abc" WHERE "id" IN (SELECT "test"."id" FROM "test")',
             str(q),
         )
 
@@ -84,7 +84,7 @@ class PostgresDeleteTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            'WITH test AS (SELECT "id" FROM "abc") DELETE FROM "abc" USING test WHERE "abc"."id"="test"."id"',
+            'WITH "test" AS (SELECT "id" FROM "abc") DELETE FROM "abc" USING "test" WHERE "abc"."id"="test"."id"',
             str(q),
         )
 

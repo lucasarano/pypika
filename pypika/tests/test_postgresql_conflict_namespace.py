@@ -29,10 +29,10 @@ class ConflictNamespaceTests(unittest.TestCase):
                 )
                 action = 'DO NOTHING' if do_nothing else 'DO UPDATE SET "value"=EXCLUDED."value"'
                 expected = (
-                    'WITH inserted AS (INSERT INTO "target" ("id","value") '
+                    'WITH "inserted" AS (INSERT INTO "target" ("id","value") '
                     'SELECT "id","value" FROM "source" ON CONFLICT ("id") '
                     + action
-                    + ' RETURNING "id") SELECT "inserted"."id" FROM inserted '
+                    + ' RETURNING "id") SELECT "inserted"."id" FROM "inserted" '
                     'JOIN "source" ON "inserted"."id"="source"."id"'
                 )
                 self.assertEqual(expected, str(query))

@@ -85,7 +85,7 @@ class AliasedQuery(Selectable):
 
     def get_sql(self, **kwargs: Any) -> str:
         if self.query is None:
-            return self.name
+            return format_quotes(self.name, kwargs.get("quote_char"))
         return self.query.get_sql(**kwargs)
 
     def __eq__(self, other: AliasedQuery) -> bool:
@@ -1447,7 +1447,10 @@ class QueryBuilder(Selectable, Term):
 
     def _with_sql(self, **kwargs: Any) -> str:
         return "WITH " + ",".join(
-            clause.name + " AS (" + clause.get_sql(subquery=False, with_alias=False, **kwargs) + ") "
+            format_quotes(clause.name, kwargs.get("quote_char"))
+            + " AS ("
+            + clause.get_sql(subquery=False, with_alias=False, **kwargs)
+            + ") "
             for clause in self._with
         )
 
