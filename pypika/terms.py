@@ -1088,13 +1088,15 @@ class ContainsCriterion(Criterion):
                 raise QueryException("A table used as the right operand of IN requires a replacement table")
             self.container = new_table
 
-    def get_sql(self, subquery: Any = None, **kwargs: Any) -> str:
+    def get_sql(self, subquery: Any = None, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "{term} {not_}IN {container}".format(
             term=self.term.get_sql(subquery=True, **kwargs),
             container=self.container.get_sql(subquery=True, **kwargs),
             not_="NOT " if self._is_negated else "",
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
     @builder
     def negate(self) -> ContainsCriterion:
@@ -1150,23 +1152,27 @@ class BetweenCriterion(RangeCriterion):
         """
         self.term = self.term.replace_table(current_table, new_table)
 
-    def get_sql(self, **kwargs: Any) -> str:
+    def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "{term} BETWEEN {start} AND {end}".format(
             term=self.term.get_sql(**kwargs),
             start=self.start.get_sql(**kwargs),
             end=self.end.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class PeriodCriterion(RangeCriterion):
-    def get_sql(self, **kwargs: Any) -> str:
+    def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "{term} FROM {start} TO {end}".format(
             term=self.term.get_sql(**kwargs),
             start=self.start.get_sql(**kwargs),
             end=self.end.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class BitwiseAndCriterion(Criterion):
@@ -1195,12 +1201,14 @@ class BitwiseAndCriterion(Criterion):
         self.term = self.term.replace_table(current_table, new_table)
         self.value = self.value.replace_table(current_table, new_table)
 
-    def get_sql(self, **kwargs: Any) -> str:
+    def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "({term} & {value})".format(
             term=self.term.get_sql(**kwargs),
-            value=self.value.get_sql(**{**kwargs, "with_alias": False}),
+            value=self.value.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class BitwiseOrCriterion(Criterion):
@@ -1229,12 +1237,14 @@ class BitwiseOrCriterion(Criterion):
         self.term = self.term.replace_table(current_table, new_table)
         self.value = self.value.replace_table(current_table, new_table)
 
-    def get_sql(self, **kwargs: Any) -> str:
+    def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
         sql = "({term} | {value})".format(
             term=self.term.get_sql(**kwargs),
-            value=self.value.get_sql(**{**kwargs, "with_alias": False}),
+            value=self.value.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class NullCriterion(Criterion):
@@ -1265,7 +1275,9 @@ class NullCriterion(Criterion):
         sql = "{term} IS NULL".format(
             term=self.term.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class NotNullCriterion(NullCriterion):
@@ -1274,7 +1286,9 @@ class NotNullCriterion(NullCriterion):
         sql = "{term} IS NOT NULL".format(
             term=self.term.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class ComplexCriterion(BasicCriterion):

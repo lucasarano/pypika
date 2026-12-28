@@ -105,8 +105,8 @@ class CriterionTests(unittest.TestCase):
         c1 = Field("foo").isnull().as_('alias')
         c2 = Field("foo", table=self.t).isnull().as_('alias')
 
-        self.assertEqual('"foo" IS NULL "alias"', str(c1))
-        self.assertEqual('"crit"."foo" IS NULL "alias"', str(c2))
+        self.assertEqual('"foo" IS NULL "alias"', c1.get_sql(with_alias=True, quote_char='"'))
+        self.assertEqual('"crit"."foo" IS NULL "alias"', c2.get_sql(with_alias=True, quote_char='"'))
 
     def test__criterion_ne_number(self):
         c1 = Field("foo") != 1
@@ -310,7 +310,7 @@ class CriterionTests(unittest.TestCase):
     def test__criterion_bitwise_and_with_alias(self):
         c1 = Field("foo").bitwiseand(2).as_('alias')
 
-        self.assertEqual('("foo" & 2) "alias"', str(c1))
+        self.assertEqual('("foo" & 2) "alias"', c1.get_sql(with_alias=True, quote_char='"'))
 
     def test__bitwise_and_in_where_clause(self):
         q = QueryBuilder().from_('items').select('abc').where(Field("foo").bitwiseand(1) == 1)
@@ -327,7 +327,7 @@ class CriterionTests(unittest.TestCase):
     def test__criterion_bitwise_or_with_alias(self):
         c1 = Field("foo").bitwiseor(2).as_('alias')
 
-        self.assertEqual('("foo" | 2) "alias"', str(c1))
+        self.assertEqual('("foo" | 2) "alias"', c1.get_sql(with_alias=True, quote_char='"'))
 
     def test__bitwise_or_in_where_clause(self):
         q = QueryBuilder().from_('items').select('abc').where(Field("foo").bitwiseor(1) == 1)
@@ -470,9 +470,9 @@ class BetweenTests(unittest.TestCase):
         c2 = Field("foo", table=self.t).between(0, 1).as_('alias')
         c3 = Field("foo")[0:1].as_('alias')
 
-        self.assertEqual('"foo" BETWEEN 0 AND 1 "alias"', str(c1))
-        self.assertEqual('"btw"."foo" BETWEEN 0 AND 1 "alias"', str(c2))
-        self.assertEqual('"foo" BETWEEN 0 AND 1 "alias"', str(c3))
+        self.assertEqual('"foo" BETWEEN 0 AND 1 "alias"', c1.get_sql(with_alias=True, quote_char='"'))
+        self.assertEqual('"btw"."foo" BETWEEN 0 AND 1 "alias"', c2.get_sql(with_alias=True, quote_char='"'))
+        self.assertEqual('"foo" BETWEEN 0 AND 1 "alias"', c3.get_sql(with_alias=True, quote_char='"'))
 
     def test__between_date(self):
         c1 = Field("foo").between(date(2000, 1, 1), date(2000, 12, 31))
@@ -542,8 +542,8 @@ class IsInTests(unittest.TestCase):
         c1 = Field("foo").isin([0, 1]).as_('alias')
         c2 = Field("foo", table=self.t).isin([0, 1]).as_('alias')
 
-        self.assertEqual('"foo" IN (0,1) "alias"', str(c1))
-        self.assertEqual('"isin"."foo" IN (0,1) "alias"', str(c2))
+        self.assertEqual('"foo" IN (0,1) "alias"', c1.get_sql(with_alias=True, quote_char='"'))
+        self.assertEqual('"isin"."foo" IN (0,1) "alias"', c2.get_sql(with_alias=True, quote_char='"'))
 
     def test__in_character(self):
         c1 = Field("foo").isin(["a", "b"])
@@ -624,8 +624,8 @@ class NotInTests(unittest.TestCase):
         c1 = Field("foo").notin([0, 1]).as_('alias')
         c2 = Field("foo", table=self.t).notin([0, 1]).as_('alias')
 
-        self.assertEqual('"foo" NOT IN (0,1) "alias"', str(c1))
-        self.assertEqual('"notin"."foo" NOT IN (0,1) "alias"', str(c2))
+        self.assertEqual('"foo" NOT IN (0,1) "alias"', c1.get_sql(with_alias=True, quote_char='"'))
+        self.assertEqual('"notin"."foo" NOT IN (0,1) "alias"', c2.get_sql(with_alias=True, quote_char='"'))
 
     def test__notin_character(self):
         c1 = Field("foo").notin(["a", "b"])
@@ -1202,3 +1202,42 @@ class FilteredAggregateReplaceTableTests(unittest.TestCase):
         original = fn.Sum(self.old.pnl).filter(self.old.side == "BUY")
         replaced = original.replace_table(Table("unrelated"), self.new)
         self.assertEqual(str(replaced), str(original))
+
+
+class AliasedCriterionClauseTests(unittest.TestCase):
+    table = Table("abc")
+
+    def criteria(self):
+        foo = self.table.foo
+        return {
+            "is null": foo.isnull(),
+            "is not null": foo.isnotnull(),
+            "between": foo.between(1, 2),
+            "in": foo.isin([1, 2]),
+            "not in": foo.notin([1, 2]),
+            "bitwise and": foo.bitwiseand(1),
+            "bitwise or": foo.bitwiseor(1),
+        }
+
+    def test_alias_is_not_rendered_in_where_clause(self):
+        for name, criterion in self.criteria().items():
+            with self.subTest(name):
+                aliased = Query.from_(self.table).select("*").where(criterion.as_("flag"))
+                plain = Query.from_(self.table).select("*").where(criterion)
+
+                self.assertEqual(str(plain), str(aliased))
+                self.assertNotIn("flag", str(aliased))
+
+    def test_alias_is_not_rendered_in_having_clause(self):
+        for name, criterion in self.criteria().items():
+            with self.subTest(name):
+                aliased = Query.from_(self.table).select("*").having(criterion.as_("flag"))
+
+                self.assertNotIn("flag", str(aliased))
+
+    def test_alias_is_still_rendered_in_select_clause(self):
+        for name, criterion in self.criteria().items():
+            with self.subTest(name):
+                q = Query.from_(self.table).select(criterion.as_("flag"))
+
+                self.assertTrue(str(q).endswith('"flag" FROM "abc"'), str(q))

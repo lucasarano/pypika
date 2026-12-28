@@ -1069,20 +1069,22 @@ class JiraQueryBuilder(QueryBuilder):
 
 class JiraEmptyCriterion(NullCriterion):
     def get_sql(self, with_alias: bool = False, **kwargs: Any) -> str:
-        del with_alias
         sql = "{term} is EMPTY".format(
             term=self.term.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class JiraNotEmptyCriterion(JiraEmptyCriterion):
     def get_sql(self, with_alias: bool = False, **kwargs) -> str:
-        del with_alias
         sql = "{term} is not EMPTY".format(
             term=self.term.get_sql(**kwargs),
         )
-        return format_alias_sql(sql, self.alias, **kwargs)
+        if with_alias:
+            return format_alias_sql(sql, self.alias, **kwargs)
+        return sql
 
 
 class JiraField(Field):

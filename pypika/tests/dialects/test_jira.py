@@ -27,3 +27,10 @@ class SelectTests(unittest.TestCase):
         q = JiraQueryBuilder().where(self.table_abc.repos.notempty() & self.table_abc.repos.notin(["main", "dev"]))
 
         self.assertEqual('repos is not EMPTY AND repos NOT IN ("main","dev")', str(q))
+
+    def test_alias_is_not_rendered_in_where(self):
+        q = JiraQueryBuilder().where(
+            self.table_abc.labels.isempty().as_("empty") | self.table_abc.repos.notempty().as_("set")
+        )
+
+        self.assertEqual('labels is EMPTY OR repos is not EMPTY', str(q))
