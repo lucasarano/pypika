@@ -695,8 +695,8 @@ class Criterion(Term):
         return self._compare(Boolean.xor_, other)
 
     @staticmethod
-    def any(terms: Iterable[Term] = ()) -> EmptyCriterion | Term | ComplexCriterion:
-        crit = EmptyCriterion()
+    def any(terms: Iterable[Criterion] = ()) -> Criterion:
+        crit: Criterion = EmptyCriterion()
 
         for term in terms:
             crit |= term
@@ -704,8 +704,8 @@ class Criterion(Term):
         return crit
 
     @staticmethod
-    def all(terms: Iterable[Any] = ()) -> EmptyCriterion | Any | ComplexCriterion:
-        crit = EmptyCriterion()
+    def all(terms: Iterable[Criterion] = ()) -> Criterion:
+        crit: Criterion = EmptyCriterion()
 
         for term in terms:
             crit &= term

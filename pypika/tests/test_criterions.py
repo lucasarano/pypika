@@ -1,5 +1,6 @@
 import operator
 import sqlite3
+import typing
 import unittest
 from datetime import (
     date,
@@ -1027,6 +1028,10 @@ class AnyTests(unittest.TestCase):
         crit = Criterion.any(Field(letter) for letter in "abcd")
         self.assertEqual(str(crit), '"a" OR "b" OR "c" OR "d"')
 
+    def test_return_type_is_criterion_so_it_can_be_passed_to_join_on(self):
+        hints = typing.get_type_hints(Criterion.any)
+        self.assertIs(hints["return"], Criterion)
+
 
 class EmptyCriterionTests(unittest.TestCase):
     def test_fields_(self):
@@ -1108,6 +1113,10 @@ class AllTests(unittest.TestCase):
     def test_with_generator(self):
         crit = Criterion.all(Field(letter) for letter in "abcd")
         self.assertEqual(str(crit), '"a" AND "b" AND "c" AND "d"')
+
+    def test_return_type_is_criterion_so_it_can_be_passed_to_join_on(self):
+        hints = typing.get_type_hints(Criterion.all)
+        self.assertIs(hints["return"], Criterion)
 
 
 class SubqueryMembershipTests(unittest.TestCase):
