@@ -49,3 +49,31 @@ class SelectTests(unittest.TestCase):
             q = OracleQuery.from_(t).select(t.test).fetch_next(limit)
 
             self.assertEqual(f'SELECT test FROM table1 FETCH NEXT {limit} ROWS ONLY', str(q))
+
+
+class InsertTests(unittest.TestCase):
+    def test_insert_single_row(self):
+        q = OracleQuery.into(Table('abc')).insert(1, 'a')
+
+        self.assertEqual("INSERT INTO abc VALUES (1,'a')", str(q))
+
+    def test_insert_multiple_rows_uses_insert_all(self):
+        q = OracleQuery.into(Table('abc')).insert(1, 'a').insert(2, 'b')
+
+        self.assertEqual("INSERT ALL INTO abc VALUES (1,'a') INTO abc VALUES (2,'b') SELECT 1 FROM DUAL", str(q))
+
+    def test_insert_multiple_rows_with_columns(self):
+        q = OracleQuery.into(Table('abc')).columns('foo', 'bar').insert(1, 'a').insert(2, 'b')
+
+        self.assertEqual(
+            "INSERT ALL INTO abc (foo,bar) VALUES (1,'a') INTO abc (foo,bar) VALUES (2,'b') SELECT 1 FROM DUAL",
+            str(q),
+        )
+
+    def test_insert_multiple_rows_in_one_call(self):
+        q = OracleQuery.into(Table('abc')).columns('foo').insert((1,), (2,), (3,))
+
+        self.assertEqual(
+            "INSERT ALL INTO abc (foo) VALUES (1) INTO abc (foo) VALUES (2) INTO abc (foo) VALUES (3) SELECT 1 FROM DUAL",
+            str(q),
+        )

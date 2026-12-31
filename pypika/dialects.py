@@ -392,7 +392,23 @@ class OracleQueryBuilder(FetchNextAndOffsetRowsQueryBuilder):
         # Oracle does not support group by a field alias
         # Note: set directly in kwargs as they are re-used down the tree in the case of subqueries!
         kwargs['groupby_alias'] = False
+        if self._insert_table and not self._select_into and len(self._values) > 1:
+            return self._insert_all_sql(**kwargs)
         return super().get_sql(*args, **kwargs)
+
+    def _insert_all_sql(self, **kwargs: Any) -> str:
+        # Note: Oracle (before 23ai) has no multi-row VALUES list, so every row becomes its own INTO clause
+        into = " INTO {table}{columns}".format(
+            table=self._insert_table.get_sql(**kwargs),
+            columns=self._columns_sql(**kwargs) if self._columns else "",
+        )
+        rows = "".join(
+            "{into} VALUES ({values})".format(
+                into=into, values=",".join(term.get_sql(with_alias=True, subquery=True, **kwargs) for term in row)
+            )
+            for row in self._values
+        )
+        return "INSERT ALL{rows} SELECT 1 FROM DUAL".format(rows=rows)
 
     def _apply_pagination(self, querystring: str, **kwargs) -> str:
         # Note: Overridden as Oracle specifies offset before the fetch next limit
